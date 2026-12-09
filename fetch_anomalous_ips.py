@@ -1,4 +1,4 @@
-#!/usr/bin/env python3.10
+#!/usr/bin/env python3
 """Write IPs of Vectra hosts whose severity is listed in config."""
 
 import argparse

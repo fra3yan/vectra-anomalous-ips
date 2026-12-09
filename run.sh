@@ -4,7 +4,7 @@
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PY="${PYTHON:-python3.10}"
+PY="${PYTHON:-python3}"
 DAY="$(date +%d-%m-%Y)"
 LOG_DIR="${LOG_DIR:-$DIR/logs}"
 ANOMALOUS_LOG="$LOG_DIR/${DAY}_anomalous_ips.log"

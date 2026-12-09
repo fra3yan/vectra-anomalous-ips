@@ -1,4 +1,4 @@
-#!/usr/bin/env python3.10
+#!/usr/bin/env python3
 """Unisolate Cortex XDR endpoints recorded in isolate_list.txt but absent from anomalous_ips.txt."""
 
 import argparse

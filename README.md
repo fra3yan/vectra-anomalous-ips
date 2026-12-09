@@ -2,7 +2,7 @@
 
 Mengambil host anomali dari Vectra NDR, mengisolasi endpoint Cortex XDR yang IP-nya juga ada di daftar pantauan, lalu membuka isolasi ketika IP itu sudah tidak anomali.
 
-Python 3.10. Tidak memakai library di luar standar library. Dijalankan di Ubuntu.
+Python 3.10 atau yang lebih baru, termasuk Python 3.14 di Ubuntu 26.04. Tidak memakai library di luar standar library.
 
 ## Alur
 
@@ -39,7 +39,7 @@ Membaca `isolate_list.txt`. Endpoint yang aksi terakhirnya masih `isolate`, dan 
 
 ### `run.sh`
 
-Menjalankan ketiga skrip dengan `python3.10`. Satu proses saja yang boleh berjalan. Kalau proses sebelumnya masih aktif, jalan baru mencatat `skipped` lalu berhenti.
+Menjalankan ketiga skrip dengan `python3`. Satu proses saja yang boleh berjalan. Kalau proses sebelumnya masih aktif, jalan baru mencatat `skipped` lalu berhenti.
 
 Log eksekusi harian ada di folder `logs`:
 
@@ -62,15 +62,12 @@ Isi `client_secret` dan `api_key` sebelum menjalankan. Jangan commit file config
 
 ## Instalasi Python di Ubuntu 26.04
 
-Ubuntu 26.04 memakai Python 3.14 sebagai `python3`. Skrip ini dijalankan dengan `python3.10`, yang dipasang dari PPA Deadsnakes di samping Python bawaan. Jangan mengganti `/usr/bin/python3`.
+Ubuntu 26.04 sudah memakai Python 3.14 sebagai `python3`. Skrip ini memakai interpreter itu. Tidak perlu PPA dan tidak perlu mengganti `/usr/bin/python3`.
 
 ```bash
 sudo apt update
-sudo apt install -y software-properties-common
-sudo add-apt-repository -y ppa:deadsnakes/ppa
-sudo apt update
-sudo apt install -y python3.10
-python3.10 --version
+sudo apt install -y python3
+python3 --version
 ```
 
 Tidak perlu `pip install`. Ketiga skrip hanya memakai standar library.
@@ -86,9 +83,9 @@ chmod +x run.sh
 Satu per satu, dari folder repo. Urutannya sama: ambil daftar dulu, baru isolasi, baru buka isolasi. Keluaran tampil di terminal, bukan di folder `logs`.
 
 ```bash
-python3.10 fetch_anomalous_ips.py
-python3.10 isolate_xdr_endpoints.py
-python3.10 unisolate_xdr_endpoints.py
+python3 fetch_anomalous_ips.py
+python3 isolate_xdr_endpoints.py
+python3 unisolate_xdr_endpoints.py
 ```
 
 Tiap skrip membaca config di folder yang sama. `fetch_anomalous_ips.py` memakai `config.ini`. Dua skrip XDR memakai `xdr_config.ini`.
@@ -102,9 +99,9 @@ Cron per menit, sesuaikan path repo:
 Pengecekan lokal tanpa memanggil API:
 
 ```bash
-python3.10 fetch_anomalous_ips.py --self-check
-python3.10 isolate_xdr_endpoints.py --self-check
-python3.10 unisolate_xdr_endpoints.py --self-check
+python3 fetch_anomalous_ips.py --self-check
+python3 isolate_xdr_endpoints.py --self-check
+python3 unisolate_xdr_endpoints.py --self-check
 ```
 
 ---
@@ -113,7 +110,7 @@ python3.10 unisolate_xdr_endpoints.py --self-check
 
 Pull anomalous hosts from Vectra NDR, isolate the Cortex XDR endpoints whose IP is also on a watch list, then remove the isolation once that IP is no longer anomalous.
 
-Python 3.10. Standard library only. Meant to run on Ubuntu.
+Python 3.10 or newer, including Python 3.14 on Ubuntu 26.04. Standard library only.
 
 ## Flow
 
@@ -150,7 +147,7 @@ Reads `isolate_list.txt`. An endpoint whose latest action is still `isolate`, an
 
 ### `run.sh`
 
-Runs the three scripts with `python3.10`. Only one run may be active. If a previous run is still going, the new run writes `skipped` and exits.
+Runs the three scripts with `python3`. Only one run may be active. If a previous run is still going, the new run writes `skipped` and exits.
 
 Daily execution logs are written under `logs`:
 
@@ -173,15 +170,12 @@ Fill in `client_secret` and `api_key` before running. Do not commit the config f
 
 ## Install Python on Ubuntu 26.04
 
-Ubuntu 26.04 ships Python 3.14 as `python3`. These scripts run with `python3.10`, installed from the Deadsnakes PPA beside the system Python. Do not replace `/usr/bin/python3`.
+Ubuntu 26.04 already ships Python 3.14 as `python3`. The scripts use that interpreter. No PPA is required, and `/usr/bin/python3` stays as Ubuntu installed it.
 
 ```bash
 sudo apt update
-sudo apt install -y software-properties-common
-sudo add-apt-repository -y ppa:deadsnakes/ppa
-sudo apt update
-sudo apt install -y python3.10
-python3.10 --version
+sudo apt install -y python3
+python3 --version
 ```
 
 No `pip install` is required. The three scripts use only the standard library.
@@ -197,9 +191,9 @@ chmod +x run.sh
 To run one script at a time, from the repo directory, keep the same order: fetch first, then isolate, then unisolate. Output goes to the terminal, not to the `logs` folder.
 
 ```bash
-python3.10 fetch_anomalous_ips.py
-python3.10 isolate_xdr_endpoints.py
-python3.10 unisolate_xdr_endpoints.py
+python3 fetch_anomalous_ips.py
+python3 isolate_xdr_endpoints.py
+python3 unisolate_xdr_endpoints.py
 ```
 
 Each script reads the config file beside it. `fetch_anomalous_ips.py` uses `config.ini`. The two XDR scripts use `xdr_config.ini`.
@@ -213,7 +207,7 @@ A one-minute cron entry, with the repo path adjusted:
 Local checks that do not call the APIs:
 
 ```bash
-python3.10 fetch_anomalous_ips.py --self-check
-python3.10 isolate_xdr_endpoints.py --self-check
-python3.10 unisolate_xdr_endpoints.py --self-check
+python3 fetch_anomalous_ips.py --self-check
+python3 isolate_xdr_endpoints.py --self-check
+python3 unisolate_xdr_endpoints.py --self-check
 ```

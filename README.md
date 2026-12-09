@@ -60,6 +60,21 @@ Log eksekusi harian ada di folder `logs`:
 
 Isi `client_secret` dan `api_key` sebelum menjalankan. Jangan commit file config setelah secret diisi. Role API key XDR harus boleh melakukan Response Action.
 
+## Instalasi Python di Ubuntu 26.04
+
+Ubuntu 26.04 memakai Python 3.14 sebagai `python3`. Skrip ini dijalankan dengan `python3.10`, yang dipasang dari PPA Deadsnakes di samping Python bawaan. Jangan mengganti `/usr/bin/python3`.
+
+```bash
+sudo apt update
+sudo apt install -y software-properties-common
+sudo add-apt-repository -y ppa:deadsnakes/ppa
+sudo apt update
+sudo apt install -y python3.10
+python3.10 --version
+```
+
+Tidak perlu `pip install`. Ketiga skrip hanya memakai standar library.
+
 ## Menjalankan
 
 ```bash
@@ -145,6 +160,21 @@ Daily execution logs are written under `logs`:
 | `logs/` | Stdout and stderr from each script |
 
 Fill in `client_secret` and `api_key` before running. Do not commit the config files after the secrets are filled in. The XDR API key role must be allowed to perform Response Actions.
+
+## Install Python on Ubuntu 26.04
+
+Ubuntu 26.04 ships Python 3.14 as `python3`. These scripts run with `python3.10`, installed from the Deadsnakes PPA beside the system Python. Do not replace `/usr/bin/python3`.
+
+```bash
+sudo apt update
+sudo apt install -y software-properties-common
+sudo add-apt-repository -y ppa:deadsnakes/ppa
+sudo apt update
+sudo apt install -y python3.10
+python3.10 --version
+```
+
+No `pip install` is required. The three scripts use only the standard library.
 
 ## Run
 

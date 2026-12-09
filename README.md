@@ -83,6 +83,16 @@ chmod +x run.sh
 ./run.sh
 ```
 
+Satu per satu, dari folder repo. Urutannya sama: ambil daftar dulu, baru isolasi, baru buka isolasi. Keluaran tampil di terminal, bukan di folder `logs`.
+
+```bash
+python3.10 fetch_anomalous_ips.py
+python3.10 isolate_xdr_endpoints.py
+python3.10 unisolate_xdr_endpoints.py
+```
+
+Tiap skrip membaca config di folder yang sama. `fetch_anomalous_ips.py` memakai `config.ini`. Dua skrip XDR memakai `xdr_config.ini`.
+
 Cron per menit, sesuaikan path repo:
 
 ```cron
@@ -183,6 +193,16 @@ chmod 600 config.ini xdr_config.ini
 chmod +x run.sh
 ./run.sh
 ```
+
+To run one script at a time, from the repo directory, keep the same order: fetch first, then isolate, then unisolate. Output goes to the terminal, not to the `logs` folder.
+
+```bash
+python3.10 fetch_anomalous_ips.py
+python3.10 isolate_xdr_endpoints.py
+python3.10 unisolate_xdr_endpoints.py
+```
+
+Each script reads the config file beside it. `fetch_anomalous_ips.py` uses `config.ini`. The two XDR scripts use `xdr_config.ini`.
 
 A one-minute cron entry, with the repo path adjusted:
 

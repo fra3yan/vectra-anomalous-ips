@@ -6,11 +6,39 @@ Python 3.10 atau yang lebih baru, termasuk Python 3.14 di Ubuntu 26.04. Tidak me
 
 ## Alur
 
-1. `fetch_anomalous_ips.py` menulis ulang `anomalous_ips.txt` dari host Vectra yang severity-nya masuk konfigurasi dan IP-nya ada di `watch_ip.txt`.
-2. `isolate_xdr_endpoints.py` mengisolasi IP yang ada di `anomalous_ips.txt` dan `watch_ip.txt`.
-3. `unisolate_xdr_endpoints.py` membuka isolasi IP yang tercatat di `isolate_list.txt` tetapi sudah tidak ada di `anomalous_ips.txt`.
+Cron hanya memanggil `run.sh`. `run.sh` menjalankan tiga skrip berurutan. Tiap skrip menulis filenya sendiri. Keluaran tiap skrip, termasuk baris yang baru ditulis, masuk ke log harian di folder `logs`.
 
-`run.sh` menjalankan ketiganya berurutan. Kalau pengambilan dari Vectra gagal, isolasi dan buka isolasi tidak dijalankan.
+### Cron
+
+1. `crontab` menjalankan `run.sh` pada jadwal yang ditulis. Path-nya path repo di server.
+2. `run.sh` yang menulis `anomalous_ips.txt`, `isolate_list.txt`, dan ketiga log. Cron hanya memicu `run.sh`.
+3. `python3 nama-skrip.py` yang dijalankan manual menampilkan keluaran di terminal. Keluaran itu masuk folder `logs` ketika pemanggilnya `run.sh`.
+
+Pakai salah satu jadwal di bawah. Ganti path repo.
+
+```cron
+* * * * * /opt/vectra-anomalous-ips/run.sh
+*/5 * * * * /opt/vectra-anomalous-ips/run.sh
+```
+
+Baris pertama berjalan tiap menit, 1440 kali sehari. Baris kedua berjalan tiap 5 menit, pada menit 0, 5, 10, dan seterusnya, 288 kali sehari.
+
+### Satu jalan `run.sh`
+
+1. `run.sh` mengunci `/tmp/vectra-xdr.lock`. Kalau kunci masih dipegang jalan sebelumnya, ketiga log mendapat baris `skipped, previous run still active`, lalu proses berhenti. Fetch, isolate, dan unisolate tidak dipanggil.
+2. Tanggal log dihitung sekali, bentuknya `dd-mm-yyyy`.
+3. `fetch_anomalous_ips.py` jalan. Keluarannya masuk `logs/dd-mm-yyyy_anomalous_ips.log`.
+4. Kalau fetch gagal karena API Vectra menolak atau `watch_ip.txt` tidak ada, `anomalous_ips.txt` yang lama dibiarkan. Isolate dan unisolate tidak dijalankan.
+5. `isolate_xdr_endpoints.py` jalan. Keluarannya masuk `logs/dd-mm-yyyy_isolate.log`.
+6. `unisolate_xdr_endpoints.py` jalan. Keluarannya masuk `logs/dd-mm-yyyy_unisolate.log`.
+
+### Isi tiap langkah
+
+**Fetch.** Skrip masuk ke brain, mengambil host yang masih aktif, lalu menyimpan host yang severity-nya ada di `severity_levels` (default `3,4`, yaitu high dan critical) dan IP-nya ada di `watch_ip.txt`. Baris yang diawali `#` tidak dihitung. `anomalous_ips.txt` ditulis ulang. IP yang sudah tidak masuk level itu, atau sudah dihapus dari `watch_ip.txt`, hilang dari file. `watch_ip.txt` yang hanya berisi komentar membuat fetch yang berhasil menulis daftar tanpa IP.
+
+**Isolate.** Hanya IP yang ada di `anomalous_ips.txt` dan `watch_ip.txt` sekaligus yang dicari di Cortex XDR. `watch_ip.txt` dibaca lagi sebelum panggilan isolasi dan sekali lagi sebelum baris baru ditambahkan ke `isolate_list.txt`. Endpoint yang sudah terisolasi dilewati. Baris yang ditulis ke `isolate_list.txt` juga tercetak di log isolate.
+
+**Unisolate.** Endpoint di `isolate_list.txt` yang aksi terakhirnya masih `isolate`, dan IP-nya sudah tidak ada di `anomalous_ips.txt`, dibuka isolasinya. Satu baris `action=unisolate` ditambahkan ke `isolate_list.txt` dan tercetak di log unisolate. Menghapus IP dari `watch_ip.txt` membuat fetch berikutnya mengeluarkan IP itu dari `anomalous_ips.txt`, lalu langkah unisolate melepas endpoint tersebut.
 
 ## Skrip
 
@@ -88,13 +116,7 @@ python3 isolate_xdr_endpoints.py
 python3 unisolate_xdr_endpoints.py
 ```
 
-Tiap skrip membaca config di folder yang sama. `fetch_anomalous_ips.py` memakai `config.ini`. Dua skrip XDR memakai `xdr_config.ini`.
-
-Cron per menit, sesuaikan path repo:
-
-```cron
-* * * * * /opt/vectra-anomalous-ips/run.sh
-```
+Tiap skrip membaca config di folder yang sama. `fetch_anomalous_ips.py` memakai `config.ini`. Dua skrip XDR memakai `xdr_config.ini`. Jadwal cron ada di bagian Alur di atas.
 
 Pengecekan lokal tanpa memanggil API:
 
@@ -114,11 +136,39 @@ Python 3.10 or newer, including Python 3.14 on Ubuntu 26.04. Standard library on
 
 ## Flow
 
-1. `fetch_anomalous_ips.py` rewrites `anomalous_ips.txt` from Vectra hosts that match the configured severity and are listed in `watch_ip.txt`.
-2. `isolate_xdr_endpoints.py` isolates IPs that are in both `anomalous_ips.txt` and `watch_ip.txt`.
-3. `unisolate_xdr_endpoints.py` removes isolation for IPs recorded in `isolate_list.txt` that are no longer in `anomalous_ips.txt`.
+Cron only starts `run.sh`. `run.sh` runs the three scripts in order. Each script writes its own file. Each script's output, including every newly written line, goes to a daily log under `logs`.
 
-`run.sh` runs the three steps in that order. If the Vectra fetch fails, isolate and unisolate do not run.
+### Cron
+
+1. `crontab` starts `run.sh` on the schedule you enter. The path is the repo path on the server.
+2. `run.sh` writes `anomalous_ips.txt`, `isolate_list.txt`, and the three logs. Cron only starts `run.sh`.
+3. A manual `python3 script.py` prints to the terminal. That output lands in `logs` when `run.sh` is the caller.
+
+Use one of the schedules below. Change the repo path.
+
+```cron
+* * * * * /opt/vectra-anomalous-ips/run.sh
+*/5 * * * * /opt/vectra-anomalous-ips/run.sh
+```
+
+The first line runs every minute, 1440 times a day. The second line runs every 5 minutes, at minute 0, 5, 10, and so on, 288 times a day.
+
+### One `run.sh` pass
+
+1. `run.sh` locks `/tmp/vectra-xdr.lock`. If a previous pass still holds the lock, all three logs get a line `skipped, previous run still active`, and the process exits. Fetch, isolate, and unisolate are not called.
+2. The log date is computed once, as `dd-mm-yyyy`.
+3. `fetch_anomalous_ips.py` runs. Its output goes to `logs/dd-mm-yyyy_anomalous_ips.log`.
+4. If the fetch fails because the Vectra API rejects the call, or because `watch_ip.txt` is missing, the previous `anomalous_ips.txt` stays. Isolate and unisolate do not run.
+5. `isolate_xdr_endpoints.py` runs. Its output goes to `logs/dd-mm-yyyy_isolate.log`.
+6. `unisolate_xdr_endpoints.py` runs. Its output goes to `logs/dd-mm-yyyy_unisolate.log`.
+
+### What each step does
+
+**Fetch.** The script signs in to the brain, loads active hosts, and keeps a host whose severity is listed in `severity_levels` (default `3,4`, high and critical) and whose IP is in `watch_ip.txt`. A line that starts with `#` is ignored. `anomalous_ips.txt` is rewritten. An IP that no longer matches the level, or that was removed from `watch_ip.txt`, disappears from the file. A `watch_ip.txt` that contains only comments makes a successful fetch write a list with no IPs.
+
+**Isolate.** Only an IP present in both `anomalous_ips.txt` and `watch_ip.txt` is looked up in Cortex XDR. `watch_ip.txt` is read again before the isolate call and once more before a new line is appended to `isolate_list.txt`. An endpoint that is already isolated is skipped. The line written to `isolate_list.txt` is also printed in the isolate log.
+
+**Unisolate.** An endpoint in `isolate_list.txt` whose latest action is still `isolate`, and whose IP is no longer in `anomalous_ips.txt`, is released. An `action=unisolate` line is appended to `isolate_list.txt` and printed in the unisolate log. Removing an IP from `watch_ip.txt` makes the next fetch drop that IP from `anomalous_ips.txt`, and the unisolate step then releases that endpoint.
 
 ## Scripts
 
@@ -196,13 +246,7 @@ python3 isolate_xdr_endpoints.py
 python3 unisolate_xdr_endpoints.py
 ```
 
-Each script reads the config file beside it. `fetch_anomalous_ips.py` uses `config.ini`. The two XDR scripts use `xdr_config.ini`.
-
-A one-minute cron entry, with the repo path adjusted:
-
-```cron
-* * * * * /opt/vectra-anomalous-ips/run.sh
-```
+Each script reads the config file beside it. `fetch_anomalous_ips.py` uses `config.ini`. The two XDR scripts use `xdr_config.ini`. The cron schedule is in the Flow section above.
 
 Local checks that do not call the APIs:
 

@@ -2,6 +2,7 @@
 """Write IPs of Vectra hosts whose severity is listed in config."""
 
 import argparse
+import base64
 import configparser
 import json
 import ssl
@@ -26,19 +27,18 @@ def load_config(path):
 
 def require_settings(cfg):
     url = cfg.get("url", "").strip().rstrip("/")
-    api_token = cfg.get("api_token", "").strip()
-    if api_token.lower().startswith("token "):
-        api_token = api_token.split(None, 1)[1].strip()
+    client_id = cfg.get("client_id", "").strip()
+    client_secret = cfg.get("client_secret", "").strip()
     api_version = cfg.get("api_version", "v2.5").strip() or "v2.5"
     output = cfg.get("output", "anomalous_ips.txt").strip() or "anomalous_ips.txt"
     levels = parse_levels(cfg.get("severity_levels", "3,4"))
     if not url.startswith("https://"):
         raise SystemExit("url must start with https://")
-    if not api_token or api_token == "CHANGE_ME":
-        raise SystemExit("isi api_token di config.ini")
+    if not client_id or not client_secret or client_id == "CHANGE_ME" or client_secret == "CHANGE_ME":
+        raise SystemExit("isi client_id dan client_secret di config.ini")
     if not api_version.startswith("v"):
         raise SystemExit("api_version harus seperti v2.5")
-    return url, api_token, api_version, output, levels
+    return url, client_id, client_secret, api_version, output, levels
 
 
 def parse_levels(raw):
@@ -84,7 +84,26 @@ def request_json(url, context, method="GET", data=None, headers=None):
         raise SystemExit("response was not JSON: {0}".format(exc)) from exc
 
 
-def fetch_hosts(base_url, api_version, api_token, context):
+def get_token(base_url, api_version, client_id, client_secret, context):
+    basic = base64.b64encode("{0}:{1}".format(client_id, client_secret).encode()).decode()
+    body = urllib.parse.urlencode({"grant_type": "client_credentials"}).encode()
+    payload = request_json(
+        "{0}/api/{1}/oauth2/token".format(base_url, api_version),
+        context,
+        method="POST",
+        data=body,
+        headers={
+            "Authorization": "Basic {0}".format(basic),
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+    )
+    token = payload.get("access_token")
+    if not token:
+        raise SystemExit("oauth response missing access_token")
+    return token
+
+
+def fetch_hosts(base_url, api_version, token, context):
     query = urllib.parse.urlencode(
         {
             "state": "active",
@@ -100,7 +119,7 @@ def fetch_hosts(base_url, api_version, api_token, context):
         payload = request_json(
             url,
             context,
-            headers={"Authorization": "Token {0}".format(api_token), "Accept": "application/json"},
+            headers={"Authorization": "Bearer {0}".format(token), "Accept": "application/json"},
         )
         hosts.extend(payload.get("results") or [])
         nxt = payload.get("next")
@@ -234,9 +253,10 @@ def main():
         return
 
     cfg = load_config(args.config)
-    url, api_token, api_version, output, levels = require_settings(cfg)
+    url, client_id, client_secret, api_version, output, levels = require_settings(cfg)
     context = ssl_context(cfg)
-    chosen = select_anomalous(fetch_hosts(url, api_version, api_token, context), levels)
+    token = get_token(url, api_version, client_id, client_secret, context)
+    chosen = select_anomalous(fetch_hosts(url, api_version, token, context), levels)
     path = write_output(args.config, output, format_lines(chosen, levels))
     print("wrote {0} ip(s) to {1}".format(len(chosen), path))
 

@@ -1,0 +1,3 @@
+# Satu IP per baris.
+# Endpoint diisolasi hanya jika IP yang sama juga ada di anomalous_ips.txt.
+# 10.1.2.3

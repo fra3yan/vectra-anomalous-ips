@@ -1,2 +1,8 @@
 anomalous_ips.txt
+isolate_list.txt
+cron.log
+*_anomalous_ips.log
+*_isolate.log
+*_unisolate.log
 *.tmp
+__pycache__/

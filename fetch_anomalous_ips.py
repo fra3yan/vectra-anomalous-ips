@@ -1,5 +1,5 @@
 #!/usr/bin/env python3.10
-"""Write IPs of Vectra hosts that still have active High or Critical detections."""
+"""Write IPs of Vectra hosts whose severity is listed in config."""
 
 import argparse
 import base64
@@ -12,7 +12,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-HIGH_SEVERITY = {"high", "critical"}
+LEVELS = {1: "low", 2: "medium", 3: "high", 4: "critical"}
 HOST_FIELDS = "ip,last_source,name,threat,certainty,severity"
 
 
@@ -31,13 +31,32 @@ def require_settings(cfg):
     client_secret = cfg.get("client_secret", "").strip()
     api_version = cfg.get("api_version", "v3.4").strip() or "v3.4"
     output = cfg.get("output", "anomalous_ips.txt").strip() or "anomalous_ips.txt"
+    levels = parse_levels(cfg.get("severity_levels", "3,4"))
     if not url.startswith("https://"):
         raise SystemExit("url must start with https://")
     if not client_id or not client_secret or client_id == "CHANGE_ME" or client_secret == "CHANGE_ME":
         raise SystemExit("isi client_id dan client_secret di config.ini")
     if not api_version.startswith("v"):
         raise SystemExit("api_version harus seperti v3.4")
-    return url, client_id, client_secret, api_version, output
+    return url, client_id, client_secret, api_version, output, levels
+
+
+def parse_levels(raw):
+    chosen = set()
+    for part in str(raw or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if part not in ("1", "2", "3", "4"):
+            raise SystemExit("severity_levels harus 1, 2, 3, atau 4")
+        chosen.add(LEVELS[int(part)])
+    if not chosen:
+        raise SystemExit("isi severity_levels, contoh: 3,4")
+    return chosen
+
+
+def level_label(levels):
+    return ",".join(name.capitalize() for name in ("low", "medium", "high", "critical") if name in levels)
 
 
 def ssl_context(cfg):
@@ -116,12 +135,12 @@ def host_ip(host):
     return str(host.get("last_source") or "").strip()
 
 
-def select_anomalous(hosts):
+def select_anomalous(hosts, levels):
     chosen = []
     seen = set()
     for host in hosts:
         severity = str(host.get("severity") or "").strip().lower()
-        if severity not in HIGH_SEVERITY:
+        if severity not in levels:
             continue
         ip = host_ip(host)
         if not ip or ip in seen:
@@ -131,11 +150,11 @@ def select_anomalous(hosts):
     return chosen
 
 
-def format_lines(hosts):
+def format_lines(hosts, levels):
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     lines = [
-        "# vectra active hosts severity=High,Critical generated={0} count={1}".format(
-            stamp, len(hosts)
+        "# vectra active hosts severity={0} generated={1} count={2}".format(
+            level_label(levels), stamp, len(hosts)
         )
     ]
     for host in hosts:
@@ -174,17 +193,20 @@ def self_check():
         {"ip": "10.1.2.3", "severity": "Critical", "threat": 99, "certainty": 99, "name": "dup"},
         {"ip": "", "last_source": "", "severity": "High", "name": "noip"},
     ]
-    ips = [host_ip(host) for host in select_anomalous(sample)]
+    high = parse_levels("3,4")
+    ips = [host_ip(host) for host in select_anomalous(sample, high)]
     assert ips == ["10.1.2.3", "10.1.2.6"], ips
-    text = format_lines(select_anomalous(sample))
+    text = format_lines(select_anomalous(sample, high), high)
     assert "10.1.2.4" not in text and "10.1.2.5" not in text
     assert text.startswith("# vectra active hosts severity=High,Critical")
+    low = [host_ip(host) for host in select_anomalous(sample, parse_levels("1,2"))]
+    assert low == ["10.1.2.4", "10.1.2.5"], low
     print("self-check ok")
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Save IPs of Vectra hosts with active High or Critical severity."
+        description="Save IPs of active Vectra hosts whose severity is listed in config."
     )
     parser.add_argument(
         "--config",
@@ -198,11 +220,11 @@ def main():
         return
 
     cfg = load_config(args.config)
-    url, client_id, client_secret, api_version, output = require_settings(cfg)
+    url, client_id, client_secret, api_version, output, levels = require_settings(cfg)
     context = ssl_context(cfg)
     token = get_token(url, client_id, client_secret, context)
-    chosen = select_anomalous(fetch_hosts(url, api_version, token, context))
-    path = write_output(args.config, output, format_lines(chosen))
+    chosen = select_anomalous(fetch_hosts(url, api_version, token, context), levels)
+    path = write_output(args.config, output, format_lines(chosen, levels))
     print("wrote {0} ip(s) to {1}".format(len(chosen), path))
 
 

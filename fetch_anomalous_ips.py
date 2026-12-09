@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Write IPs of Vectra hosts whose severity is listed in config."""
+"""Write Vectra host IPs that match the configured severity and watch_ip.txt."""
 
 import argparse
 import base64
 import configparser
+import ipaddress
 import json
 import ssl
 import urllib.error
@@ -11,6 +12,8 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+
+from isolate_xdr_endpoints import beside, read_ips
 
 LEVELS = {1: "low", 2: "medium", 3: "high", 4: "critical"}
 HOST_FIELDS = "name,last_source,t_score,c_score,state"
@@ -163,6 +166,18 @@ def host_severity(host):
     return "low"
 
 
+def select_watched(hosts, watch_ips):
+    chosen = []
+    for host in hosts:
+        try:
+            ip = str(ipaddress.ip_address(host_ip(host)))
+        except ValueError:
+            continue
+        if ip in watch_ips:
+            chosen.append(host)
+    return chosen
+
+
 def select_anomalous(hosts, levels):
     chosen = []
     seen = set()
@@ -210,6 +225,8 @@ def write_output(config_path, output, text):
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(text, encoding="utf-8", newline="\n")
     tmp.replace(path)
+    for line in text.splitlines():
+        print(line, flush=True)
     return path
 
 
@@ -234,6 +251,8 @@ def self_check():
     assert text.startswith("# vectra active hosts severity=High,Critical")
     low = [host_ip(host) for host in select_anomalous(sample, parse_levels("1,2"))]
     assert low == ["10.1.2.4", "10.1.2.5", "10.9.9.3", "10.9.9.4"], low
+    watched = select_watched(select_anomalous(sample, high), {"10.1.2.3", "10.9.9.2"})
+    assert [host_ip(host) for host in watched] == ["10.1.2.3", "10.9.9.2"], watched
     print("self-check ok")
 
 
@@ -257,6 +276,8 @@ def main():
     context = ssl_context(cfg)
     token = get_token(url, api_version, client_id, client_secret, context)
     chosen = select_anomalous(fetch_hosts(url, api_version, token, context), levels)
+    watch = cfg.get("watch_ips", "watch_ip.txt").strip() or "watch_ip.txt"
+    chosen = select_watched(chosen, read_ips(beside(args.config, watch)))
     path = write_output(args.config, output, format_lines(chosen, levels))
     print("wrote {0} ip(s) to {1}".format(len(chosen), path))
 

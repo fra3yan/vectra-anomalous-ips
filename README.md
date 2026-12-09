@@ -6,7 +6,7 @@ Python 3.10 atau yang lebih baru, termasuk Python 3.14 di Ubuntu 26.04. Tidak me
 
 ## Alur
 
-1. `fetch_anomalous_ips.py` menulis ulang `anomalous_ips.txt` dari Vectra.
+1. `fetch_anomalous_ips.py` menulis ulang `anomalous_ips.txt` dari host Vectra yang severity-nya masuk konfigurasi dan IP-nya ada di `watch_ip.txt`.
 2. `isolate_xdr_endpoints.py` mengisolasi IP yang ada di `anomalous_ips.txt` dan `watch_ip.txt`.
 3. `unisolate_xdr_endpoints.py` membuka isolasi IP yang tercatat di `isolate_list.txt` tetapi sudah tidak ada di `anomalous_ips.txt`.
 
@@ -25,7 +25,7 @@ Login ke brain Vectra lewat API Client di Configuration, Access, API Clients. Ya
 | 3 | high |
 | 4 | critical |
 
-Default `3,4`. File `anomalous_ips.txt` ditulis ulang setiap jalan yang berhasil. IP yang sudah tidak masuk level itu hilang dari file. Kalau API gagal, file lama dibiarkan.
+Default `3,4`. Hasil itu dipotong lagi dengan `watch_ip.txt`: IP di luar daftar pantauan tidak ditulis. File `anomalous_ips.txt` ditulis ulang setiap jalan yang berhasil. IP yang sudah tidak masuk level itu, atau sudah tidak ada di `watch_ip.txt`, hilang dari file. Kalau API gagal atau `watch_ip.txt` tidak ada, file lama dibiarkan.
 
 ### `isolate_xdr_endpoints.py`
 
@@ -54,7 +54,7 @@ Log eksekusi harian ada di folder `logs`:
 | `config.ini` | URL brain Vectra, client id, client secret, versi API, level severity |
 | `xdr_config.ini` | URL Cortex XDR, API key id, API key, `auth` (`standard` atau `advanced`) |
 | `watch_ip.txt` | Satu IP per baris. Hanya IP di file ini yang boleh diisolasi |
-| `anomalous_ips.txt` | Hasil Vectra. Dibuat ulang tiap pengambilan berhasil |
+| `anomalous_ips.txt` | Host Vectra yang lolos severity dan ada di `watch_ip.txt` |
 | `isolate_list.txt` | Riwayat isolasi dan buka isolasi, termasuk `action_id` |
 | `logs/` | Log keluaran tiap skrip |
 
@@ -114,7 +114,7 @@ Python 3.10 or newer, including Python 3.14 on Ubuntu 26.04. Standard library on
 
 ## Flow
 
-1. `fetch_anomalous_ips.py` rewrites `anomalous_ips.txt` from Vectra.
+1. `fetch_anomalous_ips.py` rewrites `anomalous_ips.txt` from Vectra hosts that match the configured severity and are listed in `watch_ip.txt`.
 2. `isolate_xdr_endpoints.py` isolates IPs that are in both `anomalous_ips.txt` and `watch_ip.txt`.
 3. `unisolate_xdr_endpoints.py` removes isolation for IPs recorded in `isolate_list.txt` that are no longer in `anomalous_ips.txt`.
 
@@ -133,7 +133,7 @@ Signs in to the Vectra brain with an API Client from Configuration, Access, API 
 | 3 | high |
 | 4 | critical |
 
-The default is `3,4`. A successful run rewrites `anomalous_ips.txt`. An IP that no longer matches those levels is dropped from the file. A failed API call leaves the previous file in place.
+The default is `3,4`. That result is cut again by `watch_ip.txt`: an IP that is not on the watch list is not written. A successful run rewrites `anomalous_ips.txt`. An IP that no longer matches those levels, or is no longer in `watch_ip.txt`, is dropped from the file. A failed API call, or a missing `watch_ip.txt`, leaves the previous file in place.
 
 ### `isolate_xdr_endpoints.py`
 
@@ -162,7 +162,7 @@ Daily execution logs are written under `logs`:
 | `config.ini` | Vectra brain URL, client id, client secret, API version, severity levels |
 | `xdr_config.ini` | Cortex XDR URL, API key id, API key, `auth` (`standard` or `advanced`) |
 | `watch_ip.txt` | One IP per line. Only these IPs may be isolated |
-| `anomalous_ips.txt` | Vectra result. Replaced on each successful fetch |
+| `anomalous_ips.txt` | Vectra hosts that match the severity and are listed in `watch_ip.txt` |
 | `isolate_list.txt` | Isolation and release history, including `action_id` |
 | `logs/` | Stdout and stderr from each script |
 

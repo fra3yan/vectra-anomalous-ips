@@ -222,6 +222,7 @@ def append_log(path, lines):
     with path.open("a", encoding="utf-8", newline="\n") as handle:
         for line in lines:
             handle.write(line + "\n")
+            print(line, flush=True)
 
 
 def isolate_endpoints(base_url, chosen, headers, context, log_path, watch_path):

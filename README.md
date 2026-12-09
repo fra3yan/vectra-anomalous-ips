@@ -16,7 +16,7 @@ Python 3.10 atau yang lebih baru, termasuk Python 3.14 di Ubuntu 26.04. Tidak me
 
 ### `fetch_anomalous_ips.py`
 
-Login ke Vectra dengan OAuth2 (`client_id` dan `client_secret` di `config.ini`), lalu mengambil host yang masih punya deteksi aktif. Hanya severity yang disebut di `severity_levels` yang disimpan.
+Mengambil host aktif dari brain Vectra lewat `GET /api/v2.5/hosts` dengan header `Authorization: Token`. Token dibuat di UI brain pada Profile, lalu View/Generate API Token. Hanya severity yang disebut di `severity_levels` yang disimpan. Brain v2.5 mengirim `t_score` dan `c_score`. Skrip menghitung severity dari skor itu: Critical jika keduanya >= 50, High jika threat >= 50, Medium jika certainty >= 50, selain itu Low.
 
 | Angka | Severity |
 | --- | --- |
@@ -51,14 +51,14 @@ Log eksekusi harian ada di folder `logs`:
 
 | File | Isi |
 | --- | --- |
-| `config.ini` | URL Vectra, client id, client secret, level severity |
+| `config.ini` | URL brain Vectra, API token, versi API, level severity |
 | `xdr_config.ini` | URL Cortex XDR, API key id, API key, `auth` (`standard` atau `advanced`) |
 | `watch_ip.txt` | Satu IP per baris. Hanya IP di file ini yang boleh diisolasi |
 | `anomalous_ips.txt` | Hasil Vectra. Dibuat ulang tiap pengambilan berhasil |
 | `isolate_list.txt` | Riwayat isolasi dan buka isolasi, termasuk `action_id` |
 | `logs/` | Log keluaran tiap skrip |
 
-Isi `client_secret` dan `api_key` sebelum menjalankan. Jangan commit file config setelah secret diisi. Role API key XDR harus boleh melakukan Response Action.
+Isi `api_token` dan `api_key` sebelum menjalankan. Jangan commit file config setelah secret diisi. Role API key XDR harus boleh melakukan Response Action. Sertifikat brain biasanya self-signed: set `insecure = true` di `config.ini` kalau verifikasi sertifikat gagal.
 
 ## Instalasi Python di Ubuntu 26.04
 
@@ -124,7 +124,7 @@ Python 3.10 or newer, including Python 3.14 on Ubuntu 26.04. Standard library on
 
 ### `fetch_anomalous_ips.py`
 
-Signs in to Vectra with OAuth2 (`client_id` and `client_secret` in `config.ini`) and loads hosts that still have active detections. Only severities listed in `severity_levels` are kept.
+Loads active hosts from the Vectra brain with `GET /api/v2.5/hosts` and an `Authorization: Token` header. Create the token in the brain UI under Profile, then View/Generate API Token. Only severities listed in `severity_levels` are kept. Brain v2.5 returns `t_score` and `c_score`. The script derives severity from those scores: Critical when both are >= 50, High when threat >= 50, Medium when certainty >= 50, otherwise Low.
 
 | Number | Severity |
 | --- | --- |
@@ -159,14 +159,14 @@ Daily execution logs are written under `logs`:
 
 | File | Contents |
 | --- | --- |
-| `config.ini` | Vectra URL, client id, client secret, severity levels |
+| `config.ini` | Vectra brain URL, API token, API version, severity levels |
 | `xdr_config.ini` | Cortex XDR URL, API key id, API key, `auth` (`standard` or `advanced`) |
 | `watch_ip.txt` | One IP per line. Only these IPs may be isolated |
 | `anomalous_ips.txt` | Vectra result. Replaced on each successful fetch |
 | `isolate_list.txt` | Isolation and release history, including `action_id` |
 | `logs/` | Stdout and stderr from each script |
 
-Fill in `client_secret` and `api_key` before running. Do not commit the config files after the secrets are filled in. The XDR API key role must be allowed to perform Response Actions.
+Fill in `api_token` and `api_key` before running. Do not commit the config files after the secrets are filled in. The XDR API key role must be allowed to perform Response Actions. Brain certificates are usually self-signed: set `insecure = true` in `config.ini` if certificate verification fails.
 
 ## Install Python on Ubuntu 26.04
 

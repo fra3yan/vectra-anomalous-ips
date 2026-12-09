@@ -2,7 +2,6 @@
 """Write IPs of Vectra hosts whose severity is listed in config."""
 
 import argparse
-import base64
 import configparser
 import json
 import ssl
@@ -13,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 LEVELS = {1: "low", 2: "medium", 3: "high", 4: "critical"}
-HOST_FIELDS = "ip,last_source,name,threat,certainty,severity"
+HOST_FIELDS = "name,last_source,t_score,c_score,state"
 
 
 def load_config(path):
@@ -27,18 +26,19 @@ def load_config(path):
 
 def require_settings(cfg):
     url = cfg.get("url", "").strip().rstrip("/")
-    client_id = cfg.get("client_id", "").strip()
-    client_secret = cfg.get("client_secret", "").strip()
-    api_version = cfg.get("api_version", "v3.4").strip() or "v3.4"
+    api_token = cfg.get("api_token", "").strip()
+    if api_token.lower().startswith("token "):
+        api_token = api_token.split(None, 1)[1].strip()
+    api_version = cfg.get("api_version", "v2.5").strip() or "v2.5"
     output = cfg.get("output", "anomalous_ips.txt").strip() or "anomalous_ips.txt"
     levels = parse_levels(cfg.get("severity_levels", "3,4"))
     if not url.startswith("https://"):
         raise SystemExit("url must start with https://")
-    if not client_id or not client_secret or client_id == "CHANGE_ME" or client_secret == "CHANGE_ME":
-        raise SystemExit("isi client_id dan client_secret di config.ini")
+    if not api_token or api_token == "CHANGE_ME":
+        raise SystemExit("isi api_token di config.ini")
     if not api_version.startswith("v"):
-        raise SystemExit("api_version harus seperti v3.4")
-    return url, client_id, client_secret, api_version, output, levels
+        raise SystemExit("api_version harus seperti v2.5")
+    return url, api_token, api_version, output, levels
 
 
 def parse_levels(raw):
@@ -84,29 +84,9 @@ def request_json(url, context, method="GET", data=None, headers=None):
         raise SystemExit("response was not JSON: {0}".format(exc)) from exc
 
 
-def get_token(base_url, client_id, client_secret, context):
-    basic = base64.b64encode("{0}:{1}".format(client_id, client_secret).encode()).decode()
-    body = urllib.parse.urlencode({"grant_type": "client_credentials"}).encode()
-    payload = request_json(
-        base_url + "/oauth2/token",
-        context,
-        method="POST",
-        data=body,
-        headers={
-            "Authorization": "Basic {0}".format(basic),
-            "Content-Type": "application/x-www-form-urlencoded",
-        },
-    )
-    token = payload.get("access_token")
-    if not token:
-        raise SystemExit("oauth response missing access_token")
-    return token
-
-
-def fetch_hosts(base_url, api_version, token, context):
+def fetch_hosts(base_url, api_version, api_token, context):
     query = urllib.parse.urlencode(
         {
-            "all_active": "true",
             "state": "active",
             "fields": HOST_FIELDS,
             "page_size": "500",
@@ -120,7 +100,7 @@ def fetch_hosts(base_url, api_version, token, context):
         payload = request_json(
             url,
             context,
-            headers={"Authorization": "Bearer {0}".format(token), "Accept": "application/json"},
+            headers={"Authorization": "Token {0}".format(api_token), "Accept": "application/json"},
         )
         hosts.extend(payload.get("results") or [])
         nxt = payload.get("next")
@@ -135,11 +115,40 @@ def host_ip(host):
     return str(host.get("last_source") or "").strip()
 
 
+def host_scores(host):
+    threat = host.get("threat")
+    if threat is None:
+        threat = host.get("t_score")
+    certainty = host.get("certainty")
+    if certainty is None:
+        certainty = host.get("c_score")
+    return threat, certainty
+
+
+def host_severity(host):
+    raw = str(host.get("severity") or "").strip().lower()
+    if raw:
+        return raw
+    threat, certainty = host_scores(host)
+    try:
+        threat = int(threat)
+        certainty = int(certainty)
+    except (TypeError, ValueError):
+        return ""
+    if threat >= 50 and certainty >= 50:
+        return "critical"
+    if threat >= 50:
+        return "high"
+    if certainty >= 50:
+        return "medium"
+    return "low"
+
+
 def select_anomalous(hosts, levels):
     chosen = []
     seen = set()
     for host in hosts:
-        severity = str(host.get("severity") or "").strip().lower()
+        severity = host_severity(host)
         if severity not in levels:
             continue
         ip = host_ip(host)
@@ -159,13 +168,14 @@ def format_lines(hosts, levels):
     ]
     for host in hosts:
         name = str(host.get("name") or "").replace("\t", " ").replace("\n", " ")
+        threat, certainty = host_scores(host)
         lines.append(
             "\t".join(
                 [
                     host_ip(host),
-                    "threat={0}".format(host.get("threat")),
-                    "certainty={0}".format(host.get("certainty")),
-                    "severity={0}".format(host.get("severity")),
+                    "threat={0}".format(threat),
+                    "certainty={0}".format(certainty),
+                    "severity={0}".format(host_severity(host).capitalize()),
                     "name={0}".format(name),
                 ]
             )
@@ -192,15 +202,19 @@ def self_check():
         {"ip": "", "last_source": "10.1.2.6", "severity": "Critical", "threat": 90, "certainty": 80, "name": "pc-04"},
         {"ip": "10.1.2.3", "severity": "Critical", "threat": 99, "certainty": 99, "name": "dup"},
         {"ip": "", "last_source": "", "severity": "High", "name": "noip"},
+        {"last_source": "10.9.9.1", "t_score": 80, "c_score": 90, "name": "brain-crit"},
+        {"last_source": "10.9.9.2", "t_score": 80, "c_score": 10, "name": "brain-high"},
+        {"last_source": "10.9.9.3", "t_score": 10, "c_score": 80, "name": "brain-med"},
+        {"last_source": "10.9.9.4", "t_score": 10, "c_score": 10, "name": "brain-low"},
     ]
     high = parse_levels("3,4")
     ips = [host_ip(host) for host in select_anomalous(sample, high)]
-    assert ips == ["10.1.2.3", "10.1.2.6"], ips
+    assert ips == ["10.1.2.3", "10.1.2.6", "10.9.9.1", "10.9.9.2"], ips
     text = format_lines(select_anomalous(sample, high), high)
     assert "10.1.2.4" not in text and "10.1.2.5" not in text
     assert text.startswith("# vectra active hosts severity=High,Critical")
     low = [host_ip(host) for host in select_anomalous(sample, parse_levels("1,2"))]
-    assert low == ["10.1.2.4", "10.1.2.5"], low
+    assert low == ["10.1.2.4", "10.1.2.5", "10.9.9.3", "10.9.9.4"], low
     print("self-check ok")
 
 
@@ -220,10 +234,9 @@ def main():
         return
 
     cfg = load_config(args.config)
-    url, client_id, client_secret, api_version, output, levels = require_settings(cfg)
+    url, api_token, api_version, output, levels = require_settings(cfg)
     context = ssl_context(cfg)
-    token = get_token(url, client_id, client_secret, context)
-    chosen = select_anomalous(fetch_hosts(url, api_version, token, context), levels)
+    chosen = select_anomalous(fetch_hosts(url, api_version, api_token, context), levels)
     path = write_output(args.config, output, format_lines(chosen, levels))
     print("wrote {0} ip(s) to {1}".format(len(chosen), path))
 
